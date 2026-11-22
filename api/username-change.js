@@ -18,7 +18,7 @@ module.exports = async (req, res) => {
     username = String(body.username || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) return send(res, 400, { error: 'invalid_username' });
     init();
-    const decoded = await admin.auth().verifyIdToken(match[1]);
+    const decoded = await admin.auth().verifyIdToken(match[1], true);
     const uid = decoded.uid;
     const db = admin.firestore();
     const outcome = await db.runTransaction(async tx => {
@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
   } catch (e) {
     if (e && e.message === 'username_taken') return send(res, 409, { error: 'username_taken' });
     if (e && e.message === 'user_missing') return send(res, 404, { error: 'user_not_found' });
-    if (e && (e.code === 'auth/id-token-expired' || e.code === 'auth/argument-error' || e.code === 'auth/invalid-id-token')) return send(res, 401, { error: 'invalid_auth' });
+    if (e && (e.code === 'auth/id-token-expired' || e.code === 'auth/argument-error' || e.code === 'auth/invalid-id-token' || e.code === 'auth/id-token-revoked' || e.code === 'auth/user-disabled')) return send(res, 401, { error: 'invalid_auth' });
     console.error('username-change failure', e && e.message ? e.message : 'unknown');
     return send(res, 500, { error: 'server_error' });
   }

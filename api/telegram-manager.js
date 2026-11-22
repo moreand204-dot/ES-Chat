@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
     init();
     const match = /^Bearer\s+(.+)$/.exec(req.headers.authorization || '');
     if (!match) return send(res, 401, { error: 'auth_required' });
-    const user = await admin.auth().verifyIdToken(match[1]);
+    const user = await admin.auth().verifyIdToken(match[1], true);
     const owner = process.env.TELEGRAM_MANAGER_OWNER_UID;
     if (!owner || user.uid !== owner) return send(res, 403, { error: 'owner_only' });
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
@@ -109,7 +109,7 @@ module.exports = async (req, res) => {
     return send(res, 200, { ok: true, action, result: result.result === true ? true : undefined });
   } catch (e) {
     if (e && e.name === 'AbortError') return send(res, 504, { error: 'telegram_timeout' });
-    if (e && (e.code === 'auth/id-token-expired' || e.code === 'auth/argument-error' || e.code === 'auth/invalid-id-token')) return send(res, 401, { error: 'invalid_auth' });
+    if (e && (e.code === 'auth/id-token-expired' || e.code === 'auth/argument-error' || e.code === 'auth/invalid-id-token' || e.code === 'auth/id-token-revoked' || e.code === 'auth/user-disabled')) return send(res, 401, { error: 'invalid_auth' });
     console.error('telegram-manager failure', e && e.message ? e.message : 'unknown');
     return send(res, 500, { error: 'server_error' });
   }

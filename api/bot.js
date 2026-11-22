@@ -16,7 +16,7 @@ const id = () => crypto.randomBytes(9).toString("hex");
 const makeToken = bid => `esb_live_${bid}_${crypto.randomBytes(24).toString("base64url")}`;
 const send = (res, code, body) => res.status(code).json(body);
 const text = (v, max) => String(v || "").trim().slice(0, max);
-async function userFrom(req) { const m = /^Bearer\s+(.+)$/.exec(req.headers.authorization || ""); if (!m) return null; try { return await admin.auth().verifyIdToken(m[1]); } catch { return null; } }
+async function userFrom(req) { const m = /^Bearer\s+(.+)$/.exec(req.headers.authorization || ""); if (!m) return null; try { return await admin.auth().verifyIdToken(m[1], true); } catch { return null; } }
 async function botFrom(db, req) {
   const raw = String(req.headers["x-es-bot-token"] || req.body?.token || ""); if (!/^esb_live_[A-Za-z0-9_-]{20,240}$/.test(raw)) return null;
   const sec = await db.doc(`botSecrets/${hash(raw)}`).get(); if (!sec.exists || sec.data().active !== true) return null;
