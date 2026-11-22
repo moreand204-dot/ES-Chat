@@ -36,7 +36,7 @@ const safeButtons = value => {
 // Structural contract checks: confirm the production handler keeps the guards the fuzzer models.
 check('bot API only accepts POST', /if\s*\(req\.method\s*!==\s*"POST"\)/.test(apiBot));
 check('bot API caps incoming Content-Length', /content-length[\s\S]{0,100}20000/.test(apiBot));
-check('bot management requires verified user token', /verifyIdToken\(m\[1\]\)/.test(apiBot));
+check('bot management requires verified user token', /verifyIdToken\(m\[1\], true\)/.test(apiBot));
 check('bot token is stored/checked by hash', /botSecrets\/\$\{hash\(raw\)\}/.test(apiBot) && /tokenHash !== hash\(raw\)/.test(apiBot));
 check('command payload is capped to 50 items', /value\.slice\(0, 50\)/.test(apiBot));
 check('button payload is capped to 8 items', /value\.slice\(0, 8\)/.test(apiBot));
