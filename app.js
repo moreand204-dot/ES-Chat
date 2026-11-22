@@ -1,11 +1,15 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, enableNetwork, disableNetwork, waitForPendingWrites, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit, limitToLast, endBefore,
   onSnapshot, addDoc, where, serverTimestamp, increment, writeBatch, getDocs, deleteField, arrayUnion, arrayRemove }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import * as CFG from "./firebase-config.js";
 import { initE2EEDevice, encryptPrivatePayload, decryptPrivatePayload, encryptSharedPayload, decryptSharedPayload } from "./e2ee.js";
+import { isEmail, passwordProblem, authMessage } from "./login-policy.js";
+// حالة نموذج الدخول بالإيميل (معرّفة فوق عشان onAuth يقدر يقراها في أي وقت)
+const LF = { mode: "in", fails: 0, lockUntil: 0, pendingName: "" };
 import { MEDIA_MAX, fmtBytes, netType, splitChunks, joinChunks, sealBytes, openBytes, mPut, mGet, mDel, mList, askPersist, isPersisted, deviceQuota } from "./media.js";
 const { firebaseConfig, OWNER_EMAIL } = CFG;
 const VAPID_KEY = CFG.VAPID_KEY || "";
@@ -446,7 +450,7 @@ if (!configured) {
   $("#loginMsg").textContent = "لازم تلصق إعدادات Firebase في ملف firebase-config.js الأول.";
 } else {
   fbApp = initializeApp(firebaseConfig); const fb = fbApp;
-  auth = getAuth(fb); try { db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
+  auth = getAuth(fb); auth.languageCode = "ar"; try { db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch (e) { console.warn("cache", e); db = initializeFirestore(fb, { experimentalAutoDetectLongPolling: true }); }
   countVisit();
   getRedirectResult(auth).catch(loginError);
@@ -469,6 +473,52 @@ function loginError(e) {
   }[e && e.code] || "حصل خطأ في تسجيل الدخول: " + ((e && e.code) || e);
   $("#loginMsg").textContent = m; $("#googleBtn").disabled = false;
 }
+// ---------- تسجيل الدخول بالإيميل وكلمة السر (جوه الموقع) ----------
+function loginMsg(t, ok) { const m = $("#loginMsg"); m.textContent = t || ""; m.classList.toggle("ok", !!ok); }
+function loginBusy(b) { ["#lfSubmit", "#lfForgot", "#googleBtn", "#lfTabIn", "#lfTabUp"].forEach(s => { $(s).disabled = b; }); }
+function setLoginMode(mode) {
+  LF.mode = mode; const up = mode === "up";
+  $("#lfTabIn").setAttribute("aria-selected", String(!up)); $("#lfTabUp").setAttribute("aria-selected", String(up));
+  $("#lfNameBox").hidden = !up; $("#lfHint").hidden = !up; $("#lfForgot").hidden = up;
+  $("#lfPass").autocomplete = up ? "new-password" : "current-password";
+  $("#lfSubmit").textContent = up ? "إنشاء الحساب" : "دخول"; loginMsg("");
+}
+$("#lfTabIn").onclick = () => setLoginMode("in");
+$("#lfTabUp").onclick = () => setLoginMode("up");
+$("#lfEye").onclick = () => { const p = $("#lfPass"), show = p.type === "password"; p.type = show ? "text" : "password"; $("#lfEye").textContent = show ? "إخفاء" : "إظهار"; };
+$("#loginForm").onsubmit = async ev => {
+  ev.preventDefault(); loginMsg("");
+  const wait = LF.lockUntil - Date.now();
+  if (wait > 0) return loginMsg("محاولات غلط كتير. استنى " + Math.ceil(wait / 1000) + " ثانية وجرّب تاني.");
+  const email = $("#lfEmail").value.trim(), pass = $("#lfPass").value, name = $("#lfName").value.trim().slice(0, 40), up = LF.mode === "up";
+  if (!isEmail(email)) return loginMsg("اكتب إيميل صحيح.");
+  if (up) { if (!name) return loginMsg("اكتب اسمك."); const pe = passwordProblem(pass, email); if (pe) return loginMsg(pe); }
+  else if (!pass) return loginMsg("اكتب كلمة السر.");
+  loginBusy(true);
+  try {
+    if (up) {
+      LF.pendingName = name;
+      const cred = await createUserWithEmailAndPassword(auth, email, pass);
+      updateProfile(cred.user, { displayName: name }).catch(() => {});
+      sendEmailVerification(cred.user).catch(() => {});
+    } else await signInWithEmailAndPassword(auth, email, pass);
+    LF.fails = 0; $("#lfPass").value = "";
+  } catch (e) {
+    LF.pendingName = "";
+    if (!up && ["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"].includes(e.code) && ++LF.fails >= 5) { LF.fails = 0; LF.lockUntil = Date.now() + 30000; }
+    loginMsg(authMessage(e));
+  }
+  loginBusy(false);
+};
+$("#lfForgot").onclick = async () => {
+  loginMsg(""); const email = $("#lfEmail").value.trim();
+  if (!isEmail(email)) return loginMsg("اكتب إيميلك فوق الأول، وبعدين اضغط «نسيت كلمة السر».");
+  loginBusy(true);
+  try { await sendPasswordResetEmail(auth, email); }
+  catch (e) { if (["auth/network-request-failed", "auth/too-many-requests"].includes(e.code)) { loginBusy(false); return loginMsg(authMessage(e)); } }
+  loginMsg("لو الإيميل ده مسجّل عندنا، هيوصلك لينك تغيير كلمة السر خلال دقايق (شوف السبام كمان).", true);
+  loginBusy(false);
+};
 $("#googleBtn").onclick = async () => {
   $("#loginMsg").textContent = ""; $("#googleBtn").disabled = true;
   const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" });
@@ -493,7 +543,7 @@ function cleanup() {
 
 async function onAuth(user) {
   cleanup(); closeModal();
-  if (!user) { S.user = null; $("#googleBtn").disabled = false; show("login"); return; }
+  if (!user) { S.user = null; $("#googleBtn").disabled = false; ["#lfEmail", "#lfPass", "#lfName"].forEach(s => { $(s).value = ""; }); loginBusy(false); LF.pendingName = ""; show("login"); return; }
   S.user = user;
   initE2EEDevice(user.uid, publicData => setDoc(doc(db, "users", user.uid, "crypto", publicData.deviceId), publicData, { merge: true }))
     .then(v => { S.e2ee = v; })
@@ -504,13 +554,13 @@ async function onAuth(user) {
     const ref = doc(db, "users", user.uid);
     const snap = await withTimeout(getDoc(ref));
     const owner = isOwnerUser(user);
-    const logIt = () => addDoc(collection(db, "logins"), { uid: user.uid, name: (user.displayName || "مستخدم").slice(0, 40), at: serverTimestamp() }).catch(() => {});
+    const logIt = () => addDoc(collection(db, "logins"), { uid: user.uid, name: (user.displayName || LF.pendingName || "مستخدم").slice(0, 40), at: serverTimestamp() }).catch(() => {});
     if (!snap.exists()) {
       if (!owner) {
         let sd = {}; try { sd = (await getDoc(doc(db, "settings", "site"))).data() || {}; } catch {}
         if (sd.registrationOpen === false) { notice("التسجيل مقفول حاليًا", "الموقع مش بيقبل حسابات جديدة دلوقتي. جرّب بعدين."); return; }
       }
-      const base = { uid: user.uid, name: (user.displayName || "مستخدم").slice(0, 40), createdAt: serverTimestamp(), lastLogin: serverTimestamp(), loginCount: 1, onboarded: false };
+      const base = { uid: user.uid, name: (user.displayName || LF.pendingName || "مستخدم").slice(0, 40), createdAt: serverTimestamp(), lastLogin: serverTimestamp(), loginCount: 1, onboarded: false };
       await withTimeout(setDoc(ref, owner ? { ...base, verified: true, role: "owner" } : base));
       await withTimeout(setDoc(doc(db, "users", user.uid, "private", "account"), { uid: user.uid, email: user.email || "" }, { merge: true }));
       sessionStorage.es_login = "1"; logIt();
@@ -836,7 +886,7 @@ function openSettingsSection(id) {
   if (id === "contactsBook") return openContacts();
   if (id === "security") {
     const u = S.user || {};
-    const providers = (u.providerData || []).map(p => p.providerId === "google.com" ? "Google" : p.providerId).filter(Boolean);
+    const providers = (u.providerData || []).map(p => p.providerId === "google.com" ? "Google" : p.providerId === "password" ? "إيميل وكلمة سر" : p.providerId).filter(Boolean);
     const created = u.metadata?.creationTime ? new Date(u.metadata.creationTime).toLocaleString() : "غير متاح";
     const last = u.metadata?.lastSignInTime ? new Date(u.metadata.lastSignInTime).toLocaleString() : "غير متاح";
     const sh = settingsPage("أمان الحساب والجلسات", "مراجعة معلومات تسجيل الدخول والحماية المتاحة لهذا الحساب.",

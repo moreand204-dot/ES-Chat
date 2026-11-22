@@ -155,7 +155,7 @@ ok('Telegram manager never returns token and bounds upstream request', 'Never re
 ok('username editor enabled in profile form', 'id="fUser" maxlength="20"' in app and 'disabled style="opacity:.6' not in app)
 ok('username change is sent with Firebase ID token', '/api/username-change' in app and 'auth.currentUser.getIdToken()' in app)
 ok('username API validates normalized username', "/^[a-z0-9_]{3,20}$/" in username_api)
-ok('username API derives target uid from verified token', 'verifyIdToken(match[1])' in username_api and 'const uid = decoded.uid' in username_api)
+ok('username API derives target uid from verified token', 'verifyIdToken(match[1], true)' in username_api and 'const uid = decoded.uid' in username_api)
 ok('username reservation migration is transactional', 'db.runTransaction' in username_api and 'tx.set(nextRef, { uid })' in username_api and 'tx.delete(oldRef)' in username_api)
 ok('username API updates private and public profile records', 'tx.update(userRef, { username })' in username_api and 'tx.set(publicRef, { uid, username }, { merge: true })' in username_api)
 
