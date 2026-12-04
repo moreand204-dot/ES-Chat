@@ -1,0 +1,15 @@
+{
+  "name": "es-chat-pro",
+  "private": true,
+  "version": "2.1.0",
+  "dependencies": {
+    "firebase-admin": "^14.5.0"
+  },
+  "scripts": {
+    "test:fuzzer": "node tools/es-fuzzer.mjs",
+    "test:bot-api": "node tools/bot-api.test.js",
+    "test:link-device": "node tools/link-device.test.js",
+    "test:v77-security": "node tools/v77-security.test.js",
+    "test:v84-login": "node tools/v84-login.test.mjs"
+  }
+}
