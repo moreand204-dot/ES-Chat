@@ -286,11 +286,25 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
 img{-webkit-user-drag:none;user-drag:none}
 .msg{touch-action:pan-y}
 .tabbar{flex:0 0 auto;display:flex;gap:4px;margin:6px 12px calc(10px + env(safe-area-inset-bottom));padding:6px;background:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 0 24px color-mix(in srgb,var(--glow) 18%,transparent)}
-.tabbar button{position:relative;flex:1;min-width:0;border:0;background:none;border-radius:17px;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:11.5px;font-weight:500;transition:.18s}
+.tabbar button{position:relative;flex:1;min-width:0;border:0;background:none;border-radius:17px;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:11.5px;font-weight:500;transition:background .2s,color .2s,transform .18s}
 .tabbar button svg{display:block}
 .tabbar button.on{background:#0e2270;color:var(--text);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 55%,transparent),0 0 16px color-mix(in srgb,var(--glow) 30%,transparent)}
 .tabbar button.on svg{color:var(--ice)}
 .tb-dot{position:absolute;top:8px;inset-inline-end:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--danger);box-shadow:0 0 8px var(--danger)}
+.liquid-tab{isolation:isolate}
+.liquid-tab::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,color-mix(in srgb,#fff 14%,transparent),transparent 42%,color-mix(in srgb,var(--blue) 12%,transparent));opacity:.75}
+.liquid-tab.dragging{transition:none!important;box-shadow:0 12px 34px color-mix(in srgb,var(--glow) 40%,transparent),inset 0 0 0 1px color-mix(in srgb,#fff 28%,transparent);transform:scale(1.025)}
+.liquid-tab.dragging button{pointer-events:none}
+@media(max-width:760px){
+  .sidebar{padding-bottom:92px}
+  .liquid-tab{position:fixed;z-index:60;left:50%;bottom:max(14px,env(safe-area-inset-bottom));width:min(90vw,390px);height:68px;margin:0;padding:6px;border-radius:35px;background:color-mix(in srgb,var(--panel2) 72%,transparent);border:1px solid color-mix(in srgb,#fff 18%,transparent);-webkit-backdrop-filter:blur(18px) saturate(165%);backdrop-filter:blur(18px) saturate(165%);box-shadow:0 12px 34px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.12);touch-action:none;user-select:none;-webkit-user-select:none;transition:left .28s cubic-bezier(.2,.8,.2,1),transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .2s}
+  .liquid-tab button{height:54px;border-radius:28px;font-size:11px;z-index:1}
+  .liquid-tab button.on{background:color-mix(in srgb,var(--blue) 42%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,#fff 18%,transparent),0 5px 18px color-mix(in srgb,var(--glow) 30%,transparent)}
+  .liquid-tab button:active{transform:scale(.94)}
+  .liquid-tab.dragging button:active{transform:none}
+}
+@media(prefers-reduced-motion:reduce){.liquid-tab{transition:none!important}.liquid-tab.dragging{transform:none}}
+
 .ch-actions{display:flex;gap:8px;padding:6px 8px 4px}
 .net-bar{position:fixed;top:0;inset-inline:0;z-index:80;background:#7a1a2c;color:#fff;text-align:center;font-size:13px;padding:max(7px,env(safe-area-inset-top)) 12px 7px}
 

@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence,
   createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, enableNetwork, disableNetwork, waitForPendingWrites, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, orderBy, limit, limitToLast, endBefore,
@@ -12,6 +12,7 @@ import { isEmail, passwordProblem, authMessage } from "./login-policy.js";
 const LF = { mode: "in", fails: 0, lockUntil: 0, pendingName: "" };
 import { MEDIA_MAX, fmtBytes, netType, splitChunks, joinChunks, sealBytes, openBytes, mPut, mGet, mDel, mList, askPersist, isPersisted, deviceQuota } from "./media.js";
 const { firebaseConfig, OWNER_EMAIL } = CFG;
+let authReady = Promise.resolve();
 const VAPID_KEY = CFG.VAPID_KEY || "";
 window.__esBooted = true; // مراقب الإقلاع في index.html بيعتمد عليها
 
@@ -450,7 +451,9 @@ if (!configured) {
   $("#loginMsg").textContent = "لازم تلصق إعدادات Firebase في ملف firebase-config.js الأول.";
 } else {
   fbApp = initializeApp(firebaseConfig); const fb = fbApp;
-  auth = getAuth(fb); auth.languageCode = "ar"; try { db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
+  auth = getAuth(fb); auth.languageCode = "ar";
+  // لا نعتمد على الإعداد الافتراضي للمتصفح؛ نحافظ على الجلسة بعد refresh وإعادة فتح التبويب.
+  authReady = setPersistence(auth, browserLocalPersistence).catch(e => { console.warn("auth persistence", e); }); try { db = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch (e) { console.warn("cache", e); db = initializeFirestore(fb, { experimentalAutoDetectLongPolling: true }); }
   countVisit();
   getRedirectResult(auth).catch(loginError);
@@ -496,6 +499,7 @@ $("#loginForm").onsubmit = async ev => {
   else if (!pass) return loginMsg("اكتب كلمة السر.");
   loginBusy(true);
   try {
+    await authReady;
     if (up) {
       LF.pendingName = name;
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
@@ -545,9 +549,13 @@ async function onAuth(user) {
   cleanup(); closeModal();
   if (!user) { S.user = null; $("#googleBtn").disabled = false; ["#lfEmail", "#lfPass", "#lfName"].forEach(s => { $(s).value = ""; }); loginBusy(false); LF.pendingName = ""; show("login"); return; }
   S.user = user;
-  initE2EEDevice(user.uid, publicData => setDoc(doc(db, "users", user.uid, "crypto", publicData.deviceId), publicData, { merge: true }))
-    .then(v => { S.e2ee = v; })
-    .catch(e => { console.warn("E2EE foundation", e); S.e2ee = { ready: false, error: e.message || "crypto init failed" }; });
+  // لا نعرض واجهة الحساب قبل تجهيز مفتاح الجهاز؛ وإلا قد تفشل أول رسالة بعد refresh.
+  try {
+    S.e2ee = await initE2EEDevice(user.uid, publicData => setDoc(doc(db, "users", user.uid, "crypto", publicData.deviceId), publicData, { merge: true }));
+  } catch (e) {
+    console.warn("E2EE foundation", e);
+    S.e2ee = { ready: false, error: e.message || "crypto init failed" };
+  }
   S.unsub.site = onSnapshot(doc(db, "settings", "site"), s => { S.site = s.data() || {}; if (S.user && isOwner() && S.site.ownerUid !== S.user.uid) setDoc(doc(db, "settings", "site"), { ownerUid: S.user.uid }, { merge: true }).catch(() => {}); siteChanged(); }, () => {});
   watchIncomingCalls();
   try {
@@ -1413,7 +1421,7 @@ function enterApp() {
   S.groups = []; S.gseen = new Map(); S.groupsLoaded = false;
   S.unsub.groups = onSnapshot(query(collection(db, "groups"), where("members", "array-contains", S.user.uid)), snap => {
     S.groups = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (isOwner()) S.groups.forEach(g => { const sg = [g.name, g.desc, (g.photo || "").length, g.public, g.verified, g.joinOpen, g.handle, g.lastText, toDate(g.lastAt)?.getTime()].join("|"); if (GDSIG.get(g.id) === sg) return; GDSIG.set(g.id, sg); setDoc(doc(db, "groupDirectory", g.id), { kind: g.kind, name: g.name, desc: g.desc || "", photo: g.photo || "", owner: g.owner, public: !!g.public, verified: !!g.verified, joinOpen: !!g.joinOpen, handle: g.handle || "", createdAt: g.createdAt, lastText: g.lastText || "", lastAt: g.lastAt || null, lastUid: g.lastUid || "" }, { merge: true }).catch(() => {}); });
+    if (isOwner()) S.groups.filter(g => g.kind === "channel" && g.public === true).forEach(g => { const sg = [g.name, g.desc, (g.photo || "").length, g.public, g.verified, g.joinOpen, g.handle, g.lastText, toDate(g.lastAt)?.getTime()].join("|"); if (GDSIG.get(g.id) === sg) return; GDSIG.set(g.id, sg); setDoc(doc(db, "groupDirectory", g.id), { kind: g.kind, name: g.name, desc: g.desc || "", photo: g.photo || "", owner: g.owner, public: true, verified: !!g.verified, joinOpen: !!g.joinOpen, handle: g.handle || "", createdAt: g.createdAt, lastText: g.lastText || "", lastAt: g.lastAt || null, lastUid: g.lastUid || "" }, { merge: true }).catch(() => {}); });
     if (snap.metadata.fromCache && !S.groupsLoaded) { renderList(); return; }
     const first = !S.groupsLoaded; S.groupsLoaded = true;
     snap.docChanges().forEach(ch => {
@@ -1562,6 +1570,46 @@ $("#tabbar").addEventListener("click", e => {
   if (t === "profile") return openProfile(S.user.uid);
   setTab(t);
 });
+// LiquidTab: ضغطة عادية للتبديل، وضغطة مطولة ثم سحب لتحريك البار يمينًا ويسارًا.
+(function makeLiquidTabDraggable(el) {
+  if (!el || !matchMedia("(max-width:760px)").matches) return;
+  const LONG = 430, SLOP = 8, KEY = "tabbarX";
+  let timer = null, down = false, dragging = false, moved = false, x0 = 0, startLeft = 0;
+  const width = () => el.getBoundingClientRect().width;
+  const clamp = x => Math.max(10, Math.min(innerWidth - width() - 10, x));
+  const place = x => { el.style.left = clamp(x) + "px"; el.style.transform = "none"; };
+  const saved = LS.get(KEY, null);
+  if (typeof saved === "number") requestAnimationFrame(() => place(saved));
+  const clear = () => { clearTimeout(timer); timer = null; document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up); };
+  const move = e => {
+    if (!down) return;
+    const dx = e.clientX - x0;
+    if (!dragging && Math.abs(dx) > SLOP) { clear(); down = false; return; }
+    if (!dragging) return;
+    moved = true; e.preventDefault(); place(startLeft + dx);
+  };
+  const up = () => {
+    if (!down && !dragging) return;
+    clear();
+    if (dragging) {
+      el.classList.remove("dragging");
+      LS.set(KEY, el.getBoundingClientRect().left);
+      dragging = false; down = false;
+      setTimeout(() => { el.dataset.suppressClick = "1"; }, 0);
+    } else { down = false; }
+  };
+  el.addEventListener("pointerdown", e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    down = true; moved = false; x0 = e.clientX; startLeft = el.getBoundingClientRect().left;
+    timer = setTimeout(() => { if (!down) return; dragging = true; moved = true; el.classList.add("dragging"); navigator.vibrate?.(12); }, LONG);
+    document.addEventListener("pointermove", move, { passive: false });
+    document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  });
+  el.addEventListener("click", e => {
+    if (el.dataset.suppressClick) { delete el.dataset.suppressClick; e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+})(document.querySelector("#tabbar"));
 function renderChannelsTab() {
   const um = unreadMap(), P = S.prefs, raw = $("#search").value.trim().toLowerCase();
   let h = `<div class="ch-actions"><button class="btn-mini" data-ch="new">+ قناة جديدة</button><button class="btn-mini ghost" data-ch="find">استكشاف القنوات</button></div>`;
@@ -2364,6 +2412,10 @@ function siteGate(c, payload) {
   }
 }
 async function sendTo(c, payload) {
+  if (c.peer && !S.e2ee.ready && (payload.text || payload.img || payload.file || payload.media || payload.loc || payload.poll || payload.sticker)) {
+    toast(S.e2ee.error || "التشفير غير جاهز. أعد تحميل الصفحة ثم جرّب مرة أخرى.");
+    throw new Error("e2ee-not-ready");
+  }
   if (c.peer && S.prefs.block.includes(c.peer)) { toast("ألغي حظر المستخدم الأول"); throw new Error("blocked"); }
   siteGate(c, payload);
   if (c.type === "group" || c.type === "channel") {
@@ -2390,14 +2442,16 @@ async function sendTo(c, payload) {
     encryptedPrivate = true; PREV.set(c.id, { ms: -1, t: previewOf(payload).slice(0, 80) });
   }
   if (ttl) data.exp = Date.now() + ttl * 1000;
-  const wr = addDoc(collection(db, "chats", c.id, "messages"), data);
+  let prev = encryptedPrivate ? "🔒 رسالة مشفّرة" : (payload.poll ? "📊 " + payload.poll.q : payload.img ? "📷 صورة" : payload.file ? "📎 ملف" : payload.sticker ? "🎨 ملصق" : payload.loc ? "📍 موقع" : (payload.text || ""));
   if (c.peer) {
-    const prev = encryptedPrivate ? "🔒 رسالة مشفّرة" : (payload.poll ? "📊 " + payload.poll.q : payload.img ? "📷 صورة" : payload.file ? "📎 ملف" : payload.sticker ? "🎨 ملصق" : payload.loc ? "📍 موقع" : (payload.text || ""));
+    // يجب إنشاء مستند المحادثة أولًا؛ Rules الرسائل الخاصة تعتمد على وجوده وعضويته.
+    await setDoc(doc(db, "chats", c.id), { members: [S.user.uid, c.peer].sort(), lastText: prev.slice(0, 80), lastAt: serverTimestamp(), lastUid: S.user.uid, typing: { [S.user.uid]: 0 } }, { merge: true });
     if (S.chat && S.chat.id === c.id) S.chat.sentTyping = 0;
-    setDoc(doc(db, "chats", c.id), { members: [S.user.uid, c.peer].sort(), lastText: prev.slice(0, 80), lastAt: serverTimestamp(), lastUid: S.user.uid, typing: { [S.user.uid]: 0 } }, { merge: true }).catch(e => console.error(e));
+  }
+  const posted = await addDoc(collection(db, "chats", c.id, "messages"), data);
+  if (c.peer) {
     pushNotify(c.id, encryptedPrivate ? "رسالة جديدة" : prev);
   }
-  const posted = await wr;
   if (c.peer && c.peer.startsWith("bot_") && !String(S.user.uid).startsWith("bot_")) notifyBotPM(c.peer, c.id, posted.id);
 }
 function hideQuick() { $("#quickPop").classList.add("hidden"); $("#quickPop").innerHTML = ""; }
@@ -3046,7 +3100,7 @@ function openCreate(kind) {
       const gid = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20);
       const b = writeBatch(db);
       b.set(doc(db, "groups", gid), { kind, name, desc: q("#cD").value.trim(), photo, owner: S.user.uid, admins: [S.user.uid], members: [S.user.uid, ...members.map(m => m.uid)], public: isCh && pub, joinOpen: true, handle, createdAt: serverTimestamp() });
-      b.set(doc(db, "groupDirectory", gid), { kind, name, desc: q("#cD").value.trim(), photo, owner: S.user.uid, public: isCh && pub, verified: false, joinOpen: true, handle, createdAt: serverTimestamp() });
+      if (isCh && pub) b.set(doc(db, "groupDirectory", gid), { kind, name, desc: q("#cD").value.trim(), photo, owner: S.user.uid, public: true, verified: false, joinOpen: true, handle, createdAt: serverTimestamp() });
       b.set(doc(db, "groups", gid, "secret", "invite"), { key: newKey() });
       if (handle) b.set(doc(db, "handles", handle), { gid, owner: S.user.uid });
       await b.commit(); closeModal(); toast(isCh ? "اتعملت القناة" : "اتعملت المجموعة"); openGroup(gid);
