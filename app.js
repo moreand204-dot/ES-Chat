@@ -439,7 +439,14 @@ function explain(e) {
 }
 async function fail(e) {
   console.error(e);
-  $("#loginMsg").textContent = explain(e) + " (" + ((e && (e.code || e.message)) || "") + ")";
+  const code = String((e && (e.code || e.message)) || "");
+  const transient = code.includes("timeout") || code.includes("unavailable") || code.includes("deadline-exceeded") || code.includes("network");
+  if (transient && auth && auth.currentUser) {
+    notice("مشكلة اتصال مؤقتة", "الجلسة ما زالت محفوظة. جرّب إعادة المحاولة بدل تسجيل الخروج.");
+    $("#noticeRetry").classList.remove("hidden");
+    return;
+  }
+  $("#loginMsg").textContent = explain(e) + " (" + code + ")";
   try { await signOut(auth); } catch {}
   show("login"); $("#googleBtn").disabled = false;
 }
@@ -536,7 +543,11 @@ $("#googleBtn").onclick = async () => {
 const doSignOut = async () => { closeModal(); await signOut(auth); };
 $("#bannedOut").onclick = doSignOut;
 $("#noticeOut").onclick = doSignOut;
-function notice(t, p) { $("#noticeT").textContent = t; $("#noticeP").textContent = p; show("notice"); }
+$("#noticeRetry").onclick = async () => {
+  $("#noticeRetry").disabled = true;
+  try { await onAuth(auth.currentUser); } finally { $("#noticeRetry").disabled = false; }
+};
+function notice(t, p) { $("#noticeT").textContent = t; $("#noticeP").textContent = p; $("#noticeRetry").classList.add("hidden"); show("notice"); }
 
 function cleanup() {
   if (CALL) stopCallUI();

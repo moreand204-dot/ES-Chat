@@ -28,7 +28,7 @@ button{cursor:pointer}
 .btn-google:disabled{opacity:.6}
 .login-msg{margin-top:16px;font-size:13px;color:var(--danger);line-height:1.7}
 .btn-ghost{height:44px;padding:0 20px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
-.btn-primary{height:48px;padding:0 24px;border-radius:14px;border:0;background:var(--silver);color:#07102e;font-weight:700}
+.btn-primary{height:48px;padding:0 24px;border-radius:14px;border:0;background:linear-gradient(135deg,#2f6bff,#1e4fd6);color:#fff;font-weight:700}
 .btn-primary:disabled{opacity:.5}
 .btn-danger{height:40px;padding:0 16px;border-radius:12px;border:1px solid #5a1d33;background:#2a0c1a;color:#ff9db1}
 
@@ -37,6 +37,8 @@ button{cursor:pointer}
 .form-card h2{margin:0 0 4px;font-size:22px}.form-card .sub{color:var(--muted);font-size:13px;margin:0 0 20px}
 .field{margin-bottom:16px}.field label{display:block;font-size:13px;color:var(--ice);margin-bottom:7px}
 .field input[type=text],.field textarea{width:100%;background:var(--ink);border:1px solid var(--line);border-radius:13px;padding:12px 14px;outline:0}
+.field input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]),input[type=text],input[type=tel],input:not([class]){box-sizing:border-box;width:100%;min-height:46px;background:var(--ink);border:1px solid var(--line);border-radius:13px;padding:12px 14px;color:var(--text);font:inherit;outline:0}
+.field input::placeholder,input::placeholder{color:var(--muted)}
 .field input:focus,.field textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 20%,transparent)}
 .field textarea{min-height:90px;resize:vertical;line-height:1.6}
 .hint{font-size:12px;color:var(--muted);margin-top:6px;min-height:16px}.hint.ok{color:var(--ok)}.hint.err{color:var(--danger)}
